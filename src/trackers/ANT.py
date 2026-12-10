@@ -5,7 +5,7 @@ import os
 import platform
 import re
 from pathlib import Path
-from typing import Any, Union
+from typing import Any, Optional, Union
 
 import aiofiles
 import cli_ui
@@ -18,6 +18,18 @@ from src.torrentcreate import TorrentCreator
 from src.trackers.COMMON import COMMON
 
 Meta = dict[str, Any]
+
+# Real BBCode tags only, so text like "[X] Untouched" or "[ ] Stripped" still counts as plain text.
+BBCODE_TAG = re.compile(
+    r"\[/?(?:url|img|color|colour|b|i|u|s|size|font|quote|spoiler|hide|align|center|left|right|list|\*"
+    r"|h[1-6]|pre|code|mediainfo|comparison|table|tr|td|th|youtube|video|note|alert)(?:=[^\]]*)?\]",
+    re.IGNORECASE,
+)
+# A line holding only screenshots: image/link/layout tags, URLs and spaces.
+SCREENSHOT_LINE = re.compile(
+    r"(?:\[/?(?:url|img|center|align|left|right|size|b|i|u|color|colour)(?:=[^\]]*)?\]|https?://\S+?(?=\[|\s|$)|\s)*",
+    re.IGNORECASE,
+)
 Config = dict[str, Any]
 
 
@@ -418,7 +430,7 @@ class ANT:
 
         if user_desc:
             # User description
-            desc_parts.append(user_desc)
+            desc_parts.append(self.clean_user_description(user_desc, meta))
 
         # Disc menus screenshots
         menu_images = meta.get("menu_images", [])
@@ -453,6 +465,58 @@ class ANT:
             await description_file.write(description)
 
         return description
+
+    @staticmethod
+    def clean_user_description(description: str, meta: Optional[Meta] = None) -> str:
+        """Adapt a UNIT3D-style description for ANT.
+
+        - A title line at the top (e.g. "Crescendo (1970)") is removed; ANT shows the title.
+        - ANT shows tags inside [code] as plain text, so a [code] block that holds
+          other BBCode (e.g. [url] or [color]) is unwrapped. Plain-text blocks keep [code].
+        - ANT adds screenshots itself, so a "Screenshots"/"Screens" heading is removed,
+          along with the image-only lines that follow it.
+        - [list]/[/list] lines and "Created by Upload Assistant" signatures are removed.
+        """
+        def unwrap_code(match: re.Match[str]) -> str:
+            inner = match.group(1)
+            return inner.strip("\n") if BBCODE_TAG.search(inner) else match.group(0)
+
+        def plain_text(line: str) -> str:
+            return BBCODE_TAG.sub("", line).strip()
+
+        description = re.sub(r"\[code\](.*?)\[/code\]", unwrap_code, description, flags=re.IGNORECASE | re.DOTALL)
+
+        title_lines: set[str] = set()
+        if meta:
+            title, year = str(meta.get("title", "")).strip().lower(), str(meta.get("year", "")).strip()
+            if title:
+                title_lines = {title, f"{title} ({year})", f"{title} {year}"}
+
+        kept_lines: list[str] = []
+        in_screenshots = False
+        seen_content = False
+        for line in description.split("\n"):
+            text = plain_text(line)
+            lowered = text.rstrip(":").strip().lower()
+
+            if not seen_content and text:
+                seen_content = True
+                if lowered in title_lines:
+                    continue
+            if lowered in ("screenshots", "screenshot", "screens"):
+                in_screenshots = True
+                continue
+            if in_screenshots:
+                # Skip the images under the heading: lines made only of image, link and layout tags.
+                if SCREENSHOT_LINE.fullmatch(line):
+                    continue
+                in_screenshots = False
+            if re.fullmatch(r"(?i)\s*\[/?list(?:=[^\]]*)?\]\s*", line):
+                continue
+            if re.search(r"(?i)created by (?:l4g's )?upload assistant", text):
+                continue
+            kept_lines.append(line)
+        return "\n".join(kept_lines).strip()
 
     async def search_existing(self, meta: Meta, _) -> list[dict[str, Any]]:
         dupes: list[dict[str, Any]] = []
