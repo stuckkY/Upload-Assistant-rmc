@@ -1,6 +1,10 @@
 # Upload Assistant © 2025 Audionut & wastaken7 — Licensed under UAPL v1.0
+import asyncio
 import json
 import os
+import shlex
+import shutil
+import subprocess
 import sys
 from collections.abc import Mapping
 from difflib import SequenceMatcher
@@ -13,10 +17,19 @@ from cogs.redaction import Redaction
 from src.bdinfo_comparator import compare_bdinfo, has_bdinfo_content
 from src.cleanup import cleanup_manager
 from src.console import console
+from src.get_desc import fetch_description_link
 from src.trackersetup import tracker_class_map
 
 Meta = dict[str, Any]
 DupeEntry = dict[str, Any]
+
+# Lines starting with this in the description editor are instructions, not description text.
+EDITOR_COMMENT = "#~"
+EDITOR_HEADER = (
+    f"{EDITOR_COMMENT} Write the top of your description in BBCode. Screenshots are added automatically.\n"
+    f"{EDITOR_COMMENT} Lines starting with {EDITOR_COMMENT} are ignored. Leave it empty to use no custom description.\n"
+    f"{EDITOR_COMMENT} Save and exit to go back (nano: Ctrl+O, Enter, then Ctrl+X).\n"
+)
 
 class UploadHelper:
     def __init__(self, config: dict[str, Any]) -> None:
@@ -25,6 +38,8 @@ class UploadHelper:
         if not isinstance(self.default_config, dict):
             raise ValueError("'DEFAULT' config section must be a dict")
         self.tracker_class_map = cast(Mapping[str, Any], tracker_class_map)
+        # Releases whose description editor --edit-desc has already opened in this run
+        self.auto_edited: set[str] = set()
 
     async def dupe_check(self, dupes: list[Union[DupeEntry, str]], meta: Meta, tracker_name: str) -> tuple[bool, Meta]:
         def _format_dupe(entry: Union[DupeEntry, str]) -> str:
@@ -390,7 +405,7 @@ class UploadHelper:
 
             if not meta.get('emby', False):
                 console.print(f"[bold]Name:[/bold] {meta['name']}")
-                confirm = console.input("[bold green]Is this correct?[/bold green] [yellow]y/N[/yellow]: ").strip().lower() == 'y'
+                confirm = await self.confirm_menu(meta)
             elif not meta.get('emby_debug', False):
                 confirm = console.input("[bold green]Is this correct?[/bold green] [yellow]y/N[/yellow]: ").strip().lower() == 'y'
         if meta.get('emby_debug', False):
@@ -487,6 +502,91 @@ class UploadHelper:
                 return True
 
         return confirm
+
+    async def confirm_menu(self, meta: Meta) -> bool:
+        """Ask what to do before uploading. Returns True to upload.
+
+        False tells the caller to apply corrections: meta['pending_editargs'] when
+        the trackers option set it, otherwise arguments the user types in.
+        """
+        if meta.get('edit_desc') and meta.get('uuid') not in self.auto_edited:
+            self.auto_edited.add(str(meta.get('uuid')))
+            await self.edit_description(meta)
+
+        while True:
+            trackers = ", ".join(str(t) for t in meta.get('trackers') or []) or "none"
+            console.print(f"[bold]Trackers:[/bold] {trackers}")
+            if meta.get('description_editor_content'):
+                console.print("[bold]Description:[/bold] written in the editor")
+            console.print(
+                "[bold green]Is this correct?[/bold green]  "
+                "[yellow]\\[y][/yellow] upload  [yellow]\\[d][/yellow] edit description  "
+                "[yellow]\\[e][/yellow] correct details  [yellow]\\[t][/yellow] change trackers  [yellow]\\[q][/yellow] quit"
+            )
+            choice = console.input("[bold green]Choice:[/bold green] ").strip().lower()
+
+            if choice in ("y", "yes"):
+                return True
+            if choice in ("e", "n", "no"):
+                return False
+            if choice == "d":
+                await self.edit_description(meta)
+                continue
+            if choice == "t":
+                new_trackers = console.input(
+                    "[bold green]Trackers to upload to, comma separated (e.g. blu,ant):[/bold green] "
+                ).strip().replace(" ", "")
+                if new_trackers:
+                    meta['pending_editargs'] = f"--trackers {new_trackers}"
+                    return False
+                continue
+            if choice == "q":
+                console.print("[bold red]Aborting...[/bold red]")
+                await cleanup_manager.cleanup()
+                cleanup_manager.reset_terminal()
+                sys.exit(0)
+            console.print("[yellow]Please enter y, d, e, t or q.[/yellow]")
+
+    async def edit_description(self, meta: Meta) -> None:
+        """Open the user's editor on the top part of the description."""
+        path = os.path.join(meta['base_dir'], "tmp", meta['uuid'], "USER_DESCRIPTION.txt")
+        initial = str(meta.get('description_editor_content') or "")
+        if not initial:
+            description_file = meta.get('description_file')
+            if isinstance(description_file, list):
+                description_file = description_file[0] if description_file else None
+            if description_file and os.path.isfile(str(description_file)):
+                async with aiofiles.open(str(description_file), encoding="utf-8") as f:
+                    initial = await f.read()
+            elif meta.get('description_link'):
+                description_link = meta['description_link']
+                if isinstance(description_link, list):
+                    description_link = description_link[0] if description_link else ""
+                try:
+                    initial = await fetch_description_link(str(description_link))
+                except Exception as e:
+                    console.print(f"[yellow]Couldn't load your --desclink ({e}); starting with an empty description.[/yellow]")
+
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        async with aiofiles.open(path, "w", encoding="utf-8") as f:
+            await f.write(EDITOR_HEADER + initial.strip() + "\n")
+
+        editor = os.environ.get("VISUAL") or os.environ.get("EDITOR") or ("nano" if shutil.which("nano") else "vi")
+        try:
+            await asyncio.to_thread(subprocess.run, [*shlex.split(editor), path], check=False)
+        except FileNotFoundError:
+            console.print(f"[red]Could not start the editor '{editor}'. Set $EDITOR to one that is installed.[/red]")
+            return
+
+        async with aiofiles.open(path, encoding="utf-8") as f:
+            lines = (await f.read()).splitlines()
+        content = "\n".join(line for line in lines if not line.startswith(EDITOR_COMMENT)).strip()
+
+        meta['description_editor_content'] = content
+        if content:
+            console.print(f"[green]Description saved ({len(content.splitlines())} lines).[/green]")
+        else:
+            console.print("[yellow]Description is empty; no custom description will be used.[/yellow]")
 
     async def get_missing(self, meta: Meta) -> None:
         info_notes = {

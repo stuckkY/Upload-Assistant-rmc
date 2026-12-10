@@ -48,6 +48,88 @@ def html_to_bbcode(text: str) -> str:
     return converted_text
 
 
+BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+
+def is_privatebin_link(description_link: str) -> bool:
+    """PrivateBin links carry the paste ID as the query and the decryption key after '#'."""
+    parsed = urllib.parse.urlparse(description_link)
+    return bool(parsed.query and parsed.fragment)
+
+
+async def fetch_privatebin(description_link: str) -> str:
+    """Download a PrivateBin paste and decrypt it with the key from the link.
+
+    PrivateBin encrypts pastes in the browser, so the server only holds ciphertext.
+    Only the current paste format (v2, AES-256-GCM) without a password is supported.
+    """
+    import base64
+    import zlib
+
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+
+    parsed = urllib.parse.urlparse(description_link)
+    key_text = parsed.fragment.lstrip("-")  # a leading '-' only asks the web page to confirm first
+    key_number = 0
+    for char in key_text:
+        if char not in BASE58_ALPHABET:
+            raise ValueError("PrivateBin link has an invalid key after '#'")
+        key_number = key_number * 58 + BASE58_ALPHABET.index(char)
+    key = key_number.to_bytes(32, "big")
+
+    paste_url = urllib.parse.urlunparse(parsed._replace(fragment=""))
+    async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as client:
+        response = await client.get(paste_url, headers={"X-Requested-With": "JSONHttpRequest"})
+    data = response.json()
+    if data.get("status", 0) != 0:
+        raise ValueError(f"PrivateBin: {data.get('message', 'paste not found')}")
+    if data.get("v") != 2:
+        raise ValueError("PrivateBin paste uses an old format that isn't supported")
+
+    adata = data["adata"]
+    iv_b64, salt_b64, iterations, key_size, _tag_size, algorithm, mode, compression = adata[0]
+    if (algorithm, mode) != ("aes", "gcm"):
+        raise ValueError(f"PrivateBin paste uses unsupported encryption {algorithm}-{mode}")
+
+    derived_key = PBKDF2HMAC(
+        algorithm=hashes.SHA256(), length=key_size // 8, salt=base64.b64decode(salt_b64), iterations=iterations
+    ).derive(key)
+    # The browser authenticates the paste settings as compact JSON alongside the text.
+    associated_data = json.dumps(adata, separators=(",", ":")).encode()
+    try:
+        plaintext = AESGCM(derived_key).decrypt(base64.b64decode(iv_b64), base64.b64decode(data["ct"]), associated_data)
+    except Exception as e:
+        raise ValueError("couldn't decrypt the PrivateBin paste (wrong key, or it's password-protected)") from e
+    if compression == "zlib":
+        plaintext = zlib.decompress(plaintext, -zlib.MAX_WBITS)
+    return str(json.loads(plaintext).get("paste", "")).replace("\r\n", "\n").strip()
+
+
+async def fetch_description_link(description_link: str) -> str:
+    """Download a description link as plain text.
+
+    PrivateBin links are decrypted; other links are treated as pastebin-style
+    sites and fetched from their /raw/ address.
+    """
+    if is_privatebin_link(description_link):
+        return await fetch_privatebin(description_link)
+
+    parsed: ParseResult = urllib.parse.urlparse(description_link.replace("/raw/", "/") or "")
+    split = os.path.split(parsed.path)
+    raw = parsed._replace(
+        path=f"{split[0]}/raw/{split[1]}" if split[0] != "/" else f"/raw{parsed.path}"
+    )
+    raw_url = urllib.parse.urlunparse(raw)
+    async with httpx.AsyncClient(timeout=20.0) as client:
+        response = await client.get(raw_url)
+    content = response.text.replace("\r\n", "\n").strip()
+    if content and "Not Found" in content:
+        raise ValueError("Description link returned 'Not Found'")
+    return content
+
+
 async def gen_desc(
     meta: dict[str, Any],
     _takescreens_manager: TakeScreensManager,
@@ -140,25 +222,25 @@ async def gen_desc(
             nfo_content_utf8 = nfo_content.encode("utf-8", "ignore").decode("utf-8")
             meta["description_nfo_content"] = nfo_content_utf8
 
+    # Written in the editor at the confirmation prompt; replaces any --descfile or --desclink.
+    editor_content = clean_text(str(meta.get("description_editor_content") or ""))
+    if editor_content:
+        if not content_written:
+            description_lines.append(editor_content)
+        meta["description_file_content"] = editor_content
+        meta["description_link_content"] = ""
+        content_written = True
+        description_link = None
+        description_file = None
+
     if description_link:
         try:
-            parsed: ParseResult = urllib.parse.urlparse(description_link.replace("/raw/", "/") or "")
-            split = os.path.split(parsed.path)
-            raw = parsed._replace(
-                path=f"{split[0]}/raw/{split[1]}" if split[0] != "/" else f"/raw{parsed.path}"
-            )
-            raw_url = urllib.parse.urlunparse(raw)
-            async with httpx.AsyncClient(timeout=20.0) as client:
-                response = await client.get(raw_url)
-            description_link_content = response.text
-            cleaned_content = clean_text(description_link_content)
-            if cleaned_content and "Not Found" not in cleaned_content:
+            cleaned_content = await fetch_description_link(description_link)
+            if cleaned_content:
                 if not content_written:
                     description_lines.append(cleaned_content)
                 meta["description_link_content"] = cleaned_content
                 content_written = True
-            elif cleaned_content and "Not Found" in cleaned_content:
-                raise ValueError("Description link returned 'Not Found'")
         except Exception as e:
             console.print(f"[ERROR] Failed to fetch description from link: {e}")
             raise e

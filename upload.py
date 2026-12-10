@@ -7,6 +7,7 @@ import json
 import os
 import platform
 import re
+import shlex
 import shutil
 import signal
 import sys
@@ -309,7 +310,7 @@ async def merge_meta(meta: Meta, saved_meta: Meta) -> dict[str, Any]:
     """Merges saved metadata with the current meta, respecting overwrite rules."""
     overwrite_list = [
         'trackers', 'dupe', 'debug', 'anon', 'category', 'type', 'screens', 'nohash', 'manual_edition', 'imdb', 'tmdb_manual', 'mal', 'manual',
-        'hdb', 'ptp', 'blu', 'no_season', 'no_aka', 'no_year', 'no_dub', 'no_tag', 'no_seed', 'client', 'description_link', 'description_file', 'desc', 'custom_signature', 'draft',
+        'hdb', 'ptp', 'blu', 'no_season', 'no_aka', 'no_year', 'no_dub', 'no_tag', 'no_seed', 'client', 'description_link', 'description_file', 'desc', 'custom_signature', 'edit_desc', 'draft',
         'modq', 'region', 'freeleech', 'personalrelease', 'unattended', 'manual_season', 'manual_episode', 'torrent_creation', 'qbit_tag', 'qbit_cat',
         'skip_imghost_upload', 'imghost', 'manual_source', 'webdv', 'hardcoded-subs', 'dual_audio', 'manual_type', 'tvmaze_manual', 'skip_discs'
     ]
@@ -519,7 +520,10 @@ async def process_meta(meta: Meta, base_dir: str, bot: Any = None) -> None:
         sys.exit(1)
     while confirm is False:
         try:
-            editargs_str = cli_ui.ask_string("Input args that need correction e.g. (--tag NTb --category tv --tmdb 12345)")
+            # The trackers option in the confirmation menu supplies its own correction.
+            editargs_str = meta.pop('pending_editargs', None) or cli_ui.ask_string(
+                "Input args that need correction e.g. (--tag NTb --category tv --tmdb 12345)"
+            )
         except EOFError:
             console.print("\n[red]Exiting on user request (Ctrl+C)[/red]")
             await cleanup_manager.cleanup()
@@ -534,9 +538,10 @@ async def process_meta(meta: Meta, base_dir: str, bot: Any = None) -> None:
             continue
 
         try:
-            editargs = tuple(editargs_str.split())
-        except AttributeError:
-            console.print("[red]Bad input detected[/red]")
+            # shlex keeps quoted values together, e.g. --edition "Director's Cut"
+            editargs = tuple(shlex.split(editargs_str))
+        except (AttributeError, ValueError):
+            console.print("[red]Bad input detected (check your quotes)[/red]")
             confirm = False
             continue
         # Tracks multiple edits
