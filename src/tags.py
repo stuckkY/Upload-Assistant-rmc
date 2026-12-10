@@ -52,7 +52,15 @@ async def get_tag(video: str, meta: dict[str, Any], season_pack_check: bool = Fa
             release_group = non_anime_match.group(1).strip()
             if "Z0N3" in release_group:
                 release_group = release_group.replace("Z0N3", "D-Z0N3")
-            if not meta.get('scene', False) and release_group and len(release_group) > 12:
+            # Long matches are usually title/spec fragments with dots or spaces
+            # (e.g. "Man.2002.1080p.BluRay.x264"). Allow long tags only when they
+            # are a single alphanumeric word, like "12GaugeShotgun".
+            if (
+                not meta.get('scene', False)
+                and release_group
+                and len(release_group) > 12
+                and not (len(release_group) <= 24 and re.fullmatch(r'[A-Za-z0-9]+', release_group))
+            ):
                 release_group = None
             if meta['debug']:
                 console.print(f"Non-anime regex match: {release_group}")
