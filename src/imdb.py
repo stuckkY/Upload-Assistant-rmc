@@ -15,8 +15,10 @@ import httpx
 from src.cleanup import cleanup_manager
 from src.console import console
 
+# IMDb's edge returns 403 without the web client's name
 IMDB_HEADERS = {
     "Content-Type": "application/json",
+    "x-imdb-client-name": "imdb-web-next",
     "Referer": "https://www.imdb.com/",
 }
 
