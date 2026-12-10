@@ -25,7 +25,7 @@ class MNS(UNIT3D):
         self.rehost_images_manager = RehostImagesManager(config)
         self.deferred_image_host_check = True
         self.banned_groups = [
-            '4K4U', 'AROMA', 'aXXo', 'BRrip', 'BRrip', 'CK4', 'CM8', 'core', 'CrEwSaDe', 'd3g',
+            '4K4U', 'AROMA', 'aXXo', 'BRrip', 'CK4', 'CM8', 'core', 'CrEwSaDe', 'd3g',
             'DNL', 'EMBER', 'EVO', 'FaNGDiNG0', 'FGT', 'FooKaS', 'FRDS', 'FROZEN', 'GalaxyRG', 'Grym',
             'GrymLegacy', 'HD2DVD', 'HDTime', 'ION10', 'Judas', 'LAMA', 'Leffe', 'LycanHD', 'MeGusta',
             'MezRips', 'mHD', 'msd', 'mSD', 'NeXus', 'NhaNc3', 'nHD', 'nikt0', 'nSD', 'OFT', 'OsC',
@@ -38,7 +38,7 @@ class MNS(UNIT3D):
         await self.rehost_images_manager.check_hosts(
             meta,
             self.tracker,
-            url_host_mapping={'lostimg.cc': 'lostimg'},
+            url_host_mapping={'ptscreens.com': 'ptscreens', 'ibb.co': 'imgbb', 'imgbox.com': 'imgbox'},
             img_host_index=1,
             approved_image_hosts=['ptscreens', 'imgbb', 'imgbox'],
         )
@@ -119,22 +119,24 @@ class MNS(UNIT3D):
     async def get_name(self, meta: Meta) -> dict[str, str]:
         mns_name = str(meta.get('name', ''))
         resolution = str(meta.get('resolution', ''))
-        
+
         # Ensure languages are processed
         if not meta.get('audio_languages'):
             await languages_manager.process_desc_language(meta, tracker=self.tracker)
-        
+
         audio_languages_value = meta.get('audio_languages', [])
         audio_languages = cast(list[str], audio_languages_value) if isinstance(audio_languages_value, list) else []
 
-        # Rule: Language only included if NO English audio track exists. All upper case. 
+        # Rule: Language only included if NO English audio track exists. All upper case.
         # Full discs (BDMV/DVD) are exempt.
-        if meta.get('is_disc') not in ["BDMV", "DVD"]:
-            if audio_languages and not await languages_manager.has_english_language(audio_languages):
-                foreign_lang = str(audio_languages[0]).upper()
-                
-                if foreign_lang not in mns_name.upper():
-                    mns_name = mns_name.replace(f"{resolution}", f"{foreign_lang} {resolution}", 1)
+        if (
+            meta.get('is_disc') not in ["BDMV", "DVD"]
+            and audio_languages
+            and not await languages_manager.has_english_language(audio_languages)
+        ):
+            foreign_lang = str(audio_languages[0]).upper()
+            if foreign_lang not in mns_name.upper():
+                mns_name = mns_name.replace(f"{resolution}", f"{foreign_lang} {resolution}", 1)
 
         # Rule: In the absence of a release group use NOGROUP as the tag
         if not meta.get('tag'):

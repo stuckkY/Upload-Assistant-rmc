@@ -1326,6 +1326,7 @@ async def do_the_thing(base_dir: str) -> None:
     # Clients, managers, etc.) pointing at the same dict object.
     try:
         import importlib
+
         import data.config as _cfg_mod  # may already be cached
         importlib.reload(_cfg_mod)
         _reloaded = _cfg_mod.config  # may raise AttributeError

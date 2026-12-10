@@ -32,7 +32,7 @@ class RF(UNIT3D):
         await self.rehost_images_manager.check_hosts(
             meta,
             self.tracker,
-            url_host_mapping={'lostimg.cc': 'lostimg'},
+            url_host_mapping={'ptscreens.com': 'ptscreens', 'ibb.co': 'imgbb', 'imgbox.com': 'imgbox'},
             img_host_index=1,
             approved_image_hosts=['ptscreens', 'imgbb', 'imgbox'],
         )
