@@ -633,12 +633,9 @@ class DescriptionBuilder:
         # Custom Signature
         desc_parts.append(await self.get_custom_signature(meta))
 
-        # UA Signature
-        if not signature:
-            signature = f"[right][url=https://github.com/Audionut/Upload-Assistant][size=4]{meta['ua_signature']}[/size][/url][/right]"
-            if self.tracker == "HUNO":
-                signature = signature.replace("[size=4]", "[size=8]")
-        desc_parts.append(signature)
+        # Tracker-supplied signature (UA signature removed)
+        if signature:
+            desc_parts.append(signature)
 
         description: str = "\n".join(
             part for part in desc_parts

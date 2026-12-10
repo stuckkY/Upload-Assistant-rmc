@@ -152,11 +152,6 @@ class TL:
                 if screenshots_block:
                     desc_parts.append("<center>" + screenshots_block + "</center>")
 
-        # Signature
-        desc_parts.append(
-            f"""<div style="text-align: right; font-size: 11px;"><a href="https://github.com/Audionut/Upload-Assistant">{meta.get('ua_signature', '')}</a></div>"""
-        )
-
         description = '\n\n'.join(part for part in desc_parts if part.strip())
 
         bbcode = BBCODE()

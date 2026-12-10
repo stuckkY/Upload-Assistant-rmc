@@ -3,6 +3,8 @@ import re
 from typing import Any, Optional
 
 from src.console import console
+from src.get_desc import DescriptionBuilder
+from src.rehostimages import RehostImagesManager
 from src.trackers.COMMON import COMMON
 from src.trackers.UNIT3D import UNIT3D
 
@@ -21,7 +23,8 @@ class RMC(UNIT3D):
         self.upload_url = f'{self.base_url}/api/torrents/upload'
         self.search_url = f'{self.base_url}/api/torrents/filter'
         self.torrent_url = f'{self.base_url}/torrents/'
-        self.disallowed_img_hosts = ['lostimg']
+        self.rehost_images_manager = RehostImagesManager(config)
+        self.deferred_image_host_check = True
         self.banned_groups = [
             '[Oj]', '3LTON', '4yEo', 'ADE', 'AFG', 'AniHLS', 'AnimeRG', 'AniURL', 'AROMA', 'aXXo', 'CM8',
             'CrEwSaDe', 'DeadFish', 'DNL', 'ELiTE', 'eSc', 'FaNGDiNG0', 'FGT', 'Flights', 'FRDS', 'FUM',
@@ -30,6 +33,25 @@ class RMC(UNIT3D):
             'RMTeam', 'SANTi', 'SicFoI', 'SPASM', 'STUTTERSHIT', 'Telly', 'TM', 'UPiNSMOKE', 'WAF', 'xRed',
             'XS', 'YELLO', 'YIFY', 'YTS', 'ZKBL', 'ZmN'
         ]
+
+    async def check_image_hosts(self, meta: dict[str, Any]) -> None:
+        await self.rehost_images_manager.check_hosts(
+            meta,
+            self.tracker,
+            url_host_mapping={'lostimg.cc': 'lostimg'},
+            img_host_index=1,
+            approved_image_hosts=['ptscreens', 'imgbb', 'imgbox'],
+        )
+
+    async def get_description(self, meta: dict[str, Any]) -> dict[str, str]:
+        if not meta.get('RMC_images_key'):
+            await self.check_image_hosts(meta)
+        images = meta.get('RMC_images_key') or meta.get('image_list')
+        return {
+            "description": await DescriptionBuilder(self.tracker, self.config).unit3d_edit_desc(
+                meta, comparison=True, image_list=images
+            )
+        }
 
     async def get_category_id(
         self,

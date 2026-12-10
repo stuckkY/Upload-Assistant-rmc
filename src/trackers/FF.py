@@ -253,9 +253,6 @@ class FF:
             if screenshots_block:
                 desc_parts.append(f"[center]{screenshots_block}[/center]")
 
-        # Signature
-        desc_parts.append(f"[url=https://github.com/Audionut/Upload-Assistant][center][size=1]{meta['ua_signature']}[/size][/center][/url]")
-
         description = '\n\n'.join(part for part in desc_parts if part.strip())
 
         bbcode = BBCODE()

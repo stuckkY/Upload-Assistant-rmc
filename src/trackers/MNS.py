@@ -1,7 +1,9 @@
 # Upload Assistant — MidnightScene (UNIT3D based)
 from typing import Any, cast
 
+from src.get_desc import DescriptionBuilder
 from src.languages import languages_manager
+from src.rehostimages import RehostImagesManager
 from src.trackers.COMMON import COMMON
 from src.trackers.UNIT3D import UNIT3D
 
@@ -20,7 +22,8 @@ class MNS(UNIT3D):
         self.upload_url = f'{self.base_url}/api/torrents/upload'
         self.search_url = f'{self.base_url}/api/torrents/filter'
         self.torrent_url = f'{self.base_url}/torrents/'
-        self.disallowed_img_hosts = ['lostimg']
+        self.rehost_images_manager = RehostImagesManager(config)
+        self.deferred_image_host_check = True
         self.banned_groups = [
             '4K4U', 'AROMA', 'aXXo', 'BRrip', 'BRrip', 'CK4', 'CM8', 'core', 'CrEwSaDe', 'd3g',
             'DNL', 'EMBER', 'EVO', 'FaNGDiNG0', 'FGT', 'FooKaS', 'FRDS', 'FROZEN', 'GalaxyRG', 'Grym',
@@ -30,6 +33,25 @@ class MNS(UNIT3D):
             'Silence', 'SM737', 'STUTTERSHIT', 'Tigole', 'TSP', 'TSPxL', 'UTR', 'ViSION', 'WAF', 'Will1869',
             'x0r', 'YIFY', 'YTS', 'ZMNT',
         ]
+
+    async def check_image_hosts(self, meta: dict[str, Any]) -> None:
+        await self.rehost_images_manager.check_hosts(
+            meta,
+            self.tracker,
+            url_host_mapping={'lostimg.cc': 'lostimg'},
+            img_host_index=1,
+            approved_image_hosts=['ptscreens', 'imgbb', 'imgbox'],
+        )
+
+    async def get_description(self, meta: dict[str, Any]) -> dict[str, str]:
+        if not meta.get('MNS_images_key'):
+            await self.check_image_hosts(meta)
+        images = meta.get('MNS_images_key') or meta.get('image_list')
+        return {
+            "description": await DescriptionBuilder(self.tracker, self.config).unit3d_edit_desc(
+                meta, comparison=True, image_list=images
+            )
+        }
 
     async def get_additional_data(self, meta: Meta) -> dict[str, str]:
         return {

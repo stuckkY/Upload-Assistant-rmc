@@ -4,6 +4,8 @@ from typing import Any, Optional
 import cli_ui
 
 from src.console import console
+from src.get_desc import DescriptionBuilder
+from src.rehostimages import RehostImagesManager
 from src.trackers.COMMON import COMMON
 from src.trackers.UNIT3D import UNIT3D
 
@@ -20,6 +22,8 @@ class BLU(UNIT3D):
         self.search_url = f'{self.base_url}/api/torrents/filter'
         self.requests_url = f'{self.base_url}/api/requests/filter'
         self.torrent_url = f'{self.base_url}/torrents/'
+        self.rehost_images_manager = RehostImagesManager(config)
+        self.deferred_image_host_check = True
         self.banned_groups = [
             '[Oj]', '3LTON', '4yEo', 'ADE', 'AFG', 'AniHLS', 'AnimeRG', 'AniURL', 'AROMA', 'aXXo', 'B3LLUM',
             'BHDStudio', 'Brrip', 'CHD', 'CM8', 'CrEwSaDe', 'd3g', 'DeadFish', 'DNL', 'DTLegacy', 'ELiTE',
@@ -31,6 +35,25 @@ class BLU(UNIT3D):
             'WKS', 'x0r', 'xRed', 'XS', 'YIFY', 'ZKBL', 'ZmN', 'ZMNT',
         ]
         pass
+
+    async def check_image_hosts(self, meta: dict[str, Any]) -> None:
+        await self.rehost_images_manager.check_hosts(
+            meta,
+            self.tracker,
+            url_host_mapping={'img.blutopia.cc': 'blutopia'},
+            img_host_index=1,
+            approved_image_hosts=['blutopia'],
+        )
+
+    async def get_description(self, meta: dict[str, Any]) -> dict[str, str]:
+        if not meta.get('BLU_images_key'):
+            await self.check_image_hosts(meta)
+        images = meta.get('BLU_images_key') or meta.get('image_list')
+        return {
+            "description": await DescriptionBuilder(self.tracker, self.config).unit3d_edit_desc(
+                meta, comparison=True, image_list=images
+            )
+        }
 
     async def get_additional_checks(self, meta: dict[str, Any]) -> bool:
         should_continue = True

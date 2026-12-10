@@ -362,7 +362,7 @@ class THR:
             #         desc.write(f"[/align]\n[hide=FULL MEDIAINFO]{full_mi}[/hide][align=center]")
             #         mi_file.close()
         desc_parts.append(
-            f"\n\n[size=2][url=https://www.torrenthr.org/forums.php?action=viewtopic&topicid=8977]{meta.get('ua_signature', '')}[/url][/size][/align]"
+            "[/align]"
         )
         async with aiofiles.open(
             f"{meta['base_dir']}/tmp/{meta['uuid']}/[THR]DESCRIPTION.txt",

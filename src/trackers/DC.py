@@ -99,9 +99,6 @@ class DC:
         tonemapped_header = await builder.get_tonemapped_header(meta)
         desc_parts.append(tonemapped_header)
 
-        # Signature
-        desc_parts.append(f"[center][url=https://github.com/Audionut/Upload-Assistant]{meta['ua_signature']}[/url][/center]")
-
         description = '\n\n'.join(part for part in desc_parts if part.strip())
 
         from src.bbcode import BBCODE

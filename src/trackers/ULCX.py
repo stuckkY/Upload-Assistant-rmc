@@ -7,6 +7,7 @@ import cli_ui
 
 from src.console import console
 from src.get_desc import DescriptionBuilder
+from src.rehostimages import RehostImagesManager
 from src.trackers.UNIT3D import UNIT3D
 
 Meta = dict[str, Any]
@@ -24,7 +25,8 @@ class ULCX(UNIT3D):
         self.requests_url = f'{self.base_url}/api/requests/filter'
         self.search_url = f'{self.base_url}/api/torrents/filter'
         self.torrent_url = f'{self.base_url}/torrents/'
-        self.disallowed_img_hosts = ['lostimg']
+        self.rehost_images_manager = RehostImagesManager(config)
+        self.deferred_image_host_check = True
         self.banned_groups = [
             '4K4U', 'AROMA', 'd3g', ['EDGE2020', 'Encodes'], 'EMBER', 'FGT', 'FnP', 'FRDS', 'Grym', 'Hi10', 'iAHD', 'INFINITY',
             'ION10', 'iVy', 'Judas', 'LAMA', 'MeGusta', 'NAHOM', 'Niblets', 'nikt0', ['NuBz', 'Encodes'], 'OFT', 'QxR',
@@ -102,8 +104,20 @@ class ULCX(UNIT3D):
 
         return data
 
+    async def check_image_hosts(self, meta: dict[str, Any]) -> None:
+        await self.rehost_images_manager.check_hosts(
+            meta,
+            self.tracker,
+            url_host_mapping={'lostimg.cc': 'lostimg'},
+            img_host_index=1,
+            approved_image_hosts=['ptscreens', 'imgbb', 'imgbox'],
+        )
+
     async def get_description(self, meta: Meta) -> dict[str, str]:
-        desc = await DescriptionBuilder(self.tracker, self.config).unit3d_edit_desc(meta, comparison=True)
+        if not meta.get('ULCX_images_key'):
+            await self.check_image_hosts(meta)
+        images = meta.get('ULCX_images_key') or meta.get('image_list')
+        desc = await DescriptionBuilder(self.tracker, self.config).unit3d_edit_desc(meta, comparison=True, image_list=images)
 
         genres = f"{meta.get('keywords', '')} {meta.get('combined_genres', '')}"
         adult_keywords = ['xxx', 'erotic', 'porn', 'adult', 'orgy']

@@ -192,11 +192,6 @@ class HDT:
                     screenshots_block += f"<a href='{raw_url}'><img src='{img_url}' height=137></a> "
             desc_parts.append('[center]\n' + screenshots_block + '[/center]')
 
-        # Signature
-        desc_parts.append(
-            f"[right][url=https://github.com/Audionut/Upload-Assistant][size=1]{meta.get('ua_signature', '')}[/size][/url][/right]"
-        )
-
         description = '\n\n'.join(part for part in desc_parts if part.strip())
 
         bbcode = BBCODE()

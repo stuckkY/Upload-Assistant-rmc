@@ -235,7 +235,8 @@ async def _check_hosts(
         console.print(f"[yellow]No valid images found for {tracker}, will attempt to reupload...")
 
     images_reuploaded = False
-    max_retries = len(approved_image_hosts)
+    configured_host_count = sum(1 for i in range(1, 7) if _as_str(default_config.get(f'img_host_{i}')))
+    max_retries = max(configured_host_count, len(approved_image_hosts))
 
     while img_host_index <= max_retries:
         image_list, retry_mode, images_reuploaded = await _handle_image_upload(
@@ -539,7 +540,8 @@ async def _handle_image_upload(
         uploaded_images: list[dict[str, str]] = []
 
         # Add a max retry limit to prevent infinite loop
-        max_retries = len(approved_image_hosts)
+        configured_host_count = sum(1 for i in range(1, 7) if _as_str(default_config.get(f'img_host_{i}')))
+        max_retries = max(configured_host_count, len(approved_image_hosts))
         while img_host_index <= max_retries:
             current_img_host_key = f'img_host_{img_host_index}'
             current_img_host = _as_str(default_config.get(current_img_host_key))

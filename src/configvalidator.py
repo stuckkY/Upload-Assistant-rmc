@@ -29,6 +29,7 @@ DEFAULT_KEY_TYPES: dict[str, tuple[type, ...]] = {
     "ptpimg_api": (str,),
     "lensdump_api": (str,),
     "ptscreens_api": (str,),
+    "blutopia_img_api": (str,),
     "onlyimage_api": (str,),
     "add_logo": (bool,),
     "logo_size": (str, int),
@@ -86,7 +87,7 @@ DEFAULT_KEY_TYPES: dict[str, tuple[type, ...]] = {
 # Valid image hosts
 VALID_IMAGE_HOSTS = [
     "imgbb", "ptpimg", "imgbox", "pixhost", "lensdump", "ptscreens",
-    "onlyimage", "dalexni", "zipline", "passtheimage", "seedpool_cdn", "sharex", "utppm", "lostimg", "reelflix", ""
+    "onlyimage", "dalexni", "zipline", "passtheimage", "seedpool_cdn", "sharex", "utppm", "lostimg", "blutopia", ""
 ]
 
 # Image hosts that require API keys and their corresponding config key names
@@ -103,7 +104,7 @@ IMAGE_HOST_API_KEYS: dict[str, str] = {
     "zipline": "zipline_api_key",
     "utppm": "utppm_api",
     "lostimg": "lostimg_api",
-    "reelflix": "reelflix_img_api",
+    "blutopia": "blutopia_img_api",
     # imgbox and pixhost don't require API keys
 }
 
