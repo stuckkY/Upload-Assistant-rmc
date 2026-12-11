@@ -10,6 +10,16 @@ from typing import Any, Optional, cast
 
 from src.console import console
 
+# The folder Upload-Assistant was started from. Some steps change the working folder
+# later (exporting MediaInfo, taking screenshots), so relative paths typed on the
+# command line are resolved against this folder rather than whatever is current.
+STARTUP_CWD = os.getcwd()
+
+
+def resolve_input_path(path: str) -> str:
+    """Make a command-line path absolute, relative to the folder the program started in."""
+    return os.path.normpath(os.path.join(STARTUP_CWD, os.path.expanduser(path)))
+
 
 class ShortHelpFormatter(argparse.HelpFormatter):
     """
@@ -214,10 +224,10 @@ class Args:
             parsed_args['path'] = ['dummy_path_for_site_upload']
 
         # manual_frames parsing happens after parsed_args are merged into meta
-        if len(before_args) >= 1 and not os.path.exists(' '.join(parsed_args['path'])):
+        if len(before_args) >= 1 and not os.path.exists(resolve_input_path(' '.join(parsed_args['path']))):
             for each in before_args:
                 parsed_args['path'].append(each)
-                if os.path.exists(' '.join(parsed_args['path'])):
+                if os.path.exists(resolve_input_path(' '.join(parsed_args['path']))):
                     if any(".mkv" in x for x in before_args):
                         if ".mkv" in ' '.join(parsed_args['path']):
                             break
@@ -236,8 +246,8 @@ class Args:
                         meta['manual_type'] = value2.upper().replace('-', '')
                     elif key == 'tag':
                         meta[key] = f"-{value2}"
-                    elif key == 'description_file' or key == 'comparison':
-                        meta[key] = os.path.abspath(value2)
+                    elif key in ('description_file', 'comparison') or (key == 'path' and value2 != 'dummy_path_for_site_upload'):
+                        meta[key] = resolve_input_path(value2)
                     elif key == 'screens':
                         meta[key] = int(value2)
                     elif key == 'season':

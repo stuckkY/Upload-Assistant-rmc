@@ -30,7 +30,7 @@ from bin.get_mkbrr import MkbrrBinaryManager
 from cogs.redaction import Redaction
 from discordbot import DiscordNotifier
 from src.add_comparison import ComparisonManager
-from src.args import Args
+from src.args import Args, resolve_input_path
 from src.cleanup import cleanup_manager
 from src.clients import Clients
 from src.console import console
@@ -1557,8 +1557,8 @@ async def do_the_thing(base_dir: str) -> None:
                     path = await QueueManager.process_site_upload_item(queue_item_mapping, meta)
                     current_item_path = path  # Store for logging
                 else:
-                    # Regular queue processing
-                    path = queue_item if isinstance(queue_item, str) else str(queue_item)
+                    # Regular queue processing; queue entries may be relative to the starting folder
+                    path = resolve_input_path(queue_item if isinstance(queue_item, str) else str(queue_item))
                     current_item_path = path
 
                 meta['path'] = path
