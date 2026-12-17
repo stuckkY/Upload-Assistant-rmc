@@ -607,6 +607,7 @@ class DescriptionBuilder:
         desc_header: str = "",
         image_list: Union[list[dict[str, str]], None] = None,
         approved_image_hosts: Union[list[str], None] = None,
+        fallback_to_image_list: bool = True,
     ) -> str:
         if image_list is None:
             image_list = []
@@ -615,6 +616,10 @@ class DescriptionBuilder:
         if image_list:
             images = image_list
             multi_screens = 0
+        elif not fallback_to_image_list:
+            # The tracker needs its own image host and none of its screenshots uploaded.
+            images = []
+            multi_screens = int(self.config["DEFAULT"].get("multiScreens", 2))
         else:
             images = meta["image_list"]
             multi_screens = int(self.config["DEFAULT"].get("multiScreens", 2))

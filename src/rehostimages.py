@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 import aiofiles
 from aiofiles import os as aio_os
 
+from src.configvalidator import IMAGE_HOST_API_KEYS
 from src.console import console
 from src.takescreens import TakeScreensManager
 from src.type_utils import to_int
@@ -89,6 +90,32 @@ class RehostImagesManager:
             takescreens_manager=self.takescreens_manager,
             uploadscreens_manager=self.uploadscreens_manager,
         )
+
+
+# Image hosts that can be used without an API key.
+KEYLESS_IMAGE_HOSTS = {'imgbox', 'pixhost'}
+
+
+def _usable_image_hosts(default_config: Mapping[str, Any], approved_image_hosts: list[str]) -> list[str]:
+    """Hosts to try for a tracker, in order.
+
+    Your own img_host_1..6 order comes first, keeping only hosts the tracker accepts.
+    After that come accepted hosts you have not listed but can still use (their API
+    key is set, or they need none), so a tracker with its own host, such as BLU or
+    LST, always gets it even when it is not one of your general image hosts.
+    """
+    hosts: list[str] = []
+    for i in range(1, 10):
+        host = _as_str(default_config.get(f'img_host_{i}'))
+        if host and host in approved_image_hosts and host not in hosts:
+            hosts.append(host)
+    for host in approved_image_hosts:
+        if host in hosts:
+            continue
+        key_name = IMAGE_HOST_API_KEYS.get(host)
+        if (key_name and _as_str(default_config.get(key_name))) or host in KEYLESS_IMAGE_HOSTS:
+            hosts.append(host)
+    return hosts
 
 
 async def _check_hosts(
@@ -539,35 +566,41 @@ async def _handle_image_upload(
     if not meta.get('skip_imghost_upload', False):
         uploaded_images: list[dict[str, str]] = []
 
-        # Add a max retry limit to prevent infinite loop
-        configured_host_count = sum(1 for i in range(1, 7) if _as_str(default_config.get(f'img_host_{i}')))
-        max_retries = max(configured_host_count, len(approved_image_hosts))
-        while img_host_index <= max_retries:
-            current_img_host_key = f'img_host_{img_host_index}'
-            current_img_host = _as_str(default_config.get(current_img_host_key))
-
-            if not current_img_host:
-                console.print("[red]No more image hosts left to try.")
-                return [], True, images_reuploaded
-
-            if current_img_host not in approved_image_hosts:
-                console.print(f"[red]Your preferred image host '{current_img_host}' is not supported at {tracker}, trying next host.")
-                retry_mode = True
-                images_reuploaded = True
-                img_host_index += 1
-                continue
+        usable_hosts = _usable_image_hosts(default_config, approved_image_hosts)
+        if img_host_index > len(usable_hosts):
+            if usable_hosts:
+                console.print(f"[red]No more image hosts left to try for {tracker}.")
             else:
-                meta['imghost'] = current_img_host
-                if meta['debug']:
-                    console.print(f"[green]Uploading to approved host '{current_img_host}'.")
-                break
+                console.print(
+                    f"[bold red]{tracker} only accepts screenshots on: {', '.join(approved_image_hosts)}. "
+                    "None of these can be used: add one as an img_host, or set its API key in your config.[/bold red]"
+                )
+            if original_imghost:
+                meta['imghost'] = original_imghost
+            return [], False, images_reuploaded
+
+        current_img_host = usable_hosts[img_host_index - 1]
+        meta['imghost'] = current_img_host
+        retry_mode = True
+        images_reuploaded = True
+        # upload_screens needs a configured slot; prefer the slot that names this host.
+        host_slot = next(
+            (i for i in range(1, 7) if _as_str(default_config.get(f'img_host_{i}')) == current_img_host),
+            1,
+        )
+        console.print(f"[green]Uploading screenshots for {tracker} to {current_img_host}.")
 
         uploaded_images, _ = await uploadscreens_manager.upload_screens(
-            meta, multi_screens, img_host_index, 0, multi_screens,
+            meta, multi_screens, host_slot, 0, multi_screens,
             all_screenshots, {new_images_key: meta[new_images_key]}, retry_mode
         )
         if uploaded_images:
             meta[new_images_key] = uploaded_images
+        else:
+            console.print(f"[yellow]No screenshots were uploaded to {current_img_host} for {tracker}; trying the next host.")
+            if original_imghost:
+                meta['imghost'] = original_imghost
+            return [], True, images_reuploaded
 
         if meta['debug']:
             console.print(f"[debug] Updated {new_images_key} with {len(uploaded_images)} images.")

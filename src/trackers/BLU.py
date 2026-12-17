@@ -48,10 +48,11 @@ class BLU(UNIT3D):
     async def get_description(self, meta: dict[str, Any]) -> dict[str, str]:
         if not meta.get('BLU_images_key'):
             await self.check_image_hosts(meta)
-        images = meta.get('BLU_images_key') or meta.get('image_list')
+        # Only screenshots on a host BLU accepts; never fall back to other hosts' links.
+        images = meta.get('BLU_images_key') or []
         return {
             "description": await DescriptionBuilder(self.tracker, self.config).unit3d_edit_desc(
-                meta, comparison=True, image_list=images
+                meta, comparison=True, image_list=images, fallback_to_image_list=False
             )
         }
 

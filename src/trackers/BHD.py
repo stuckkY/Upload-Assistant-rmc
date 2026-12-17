@@ -35,17 +35,14 @@ class BHD:
         api_key = str(self.tracker_config.get('api_key', '')).strip()
         self.requests_url = f"https://beyond-hd.me/api/requests/{api_key}"
         self.banned_groups = ['Sicario', 'TOMMY', 'x0r', 'nikt0', 'FGT', 'd3g', 'MeGusta', 'YIFY', 'tigole', 'TEKNO3D', 'C4K', 'RARBG', '4K4U', 'EASports', 'ReaLHD', 'Telly', 'AOC', 'WKS', 'SasukeducK', 'CRUCiBLE', 'iFT']
-        self.approved_image_hosts = ['ptpimg', 'imgbox', 'imgbb', 'pixhost', 'bhd', 'bam']
+        # BHD screenshots go on imgbb or imgbox only, whatever the other trackers use.
+        self.approved_image_hosts = ['imgbb', 'imgbox']
         pass
 
     async def check_image_hosts(self, meta: dict[str, Any]) -> None:
         url_host_mapping = {
             "ibb.co": "imgbb",
-            "ptpimg.me": "ptpimg",
-            "pixhost.to": "pixhost",
             "imgbox.com": "imgbox",
-            "beyondhd.co": "bhd",
-            "imagebam.com": "bam",
         }
 
         await self.rehost_images_manager.check_hosts(
@@ -304,7 +301,8 @@ class BHD:
                     await desc.write("\n\n")
             except Exception as e:
                 console.print(f"[yellow]Warning: Error setting tonemapped header: {str(e)}[/yellow]")
-            images = cast(list[dict[str, Any]], meta.get(f'{self.tracker}_images_key') or meta.get('image_list') or [])
+            # Only screenshots on imgbb or imgbox; never fall back to other hosts' links.
+            images = cast(list[dict[str, Any]], meta.get(f'{self.tracker}_images_key') or [])
             if len(images) > 0:
                 await desc.write("[align=center]")
                 for each in range(len(images[:int(meta['screens'])])):

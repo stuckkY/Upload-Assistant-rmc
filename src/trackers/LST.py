@@ -48,10 +48,11 @@ class LST(UNIT3D):
         # so images are only re-hosted to lostimg when LST actually uploads.
         if not meta.get('LST_images_key'):
             await self.check_image_hosts(meta)
-        lst_images = meta.get('LST_images_key') or meta.get('image_list')
+        # Only screenshots on a host LST accepts; never fall back to other hosts' links.
+        lst_images = meta.get('LST_images_key') or []
         return {
             "description": await DescriptionBuilder(self.tracker, self.config).unit3d_edit_desc(
-                meta, comparison=True, image_list=lst_images
+                meta, comparison=True, image_list=lst_images, fallback_to_image_list=False
             )
         }
 
