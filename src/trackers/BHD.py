@@ -35,22 +35,37 @@ class BHD:
         api_key = str(self.tracker_config.get('api_key', '')).strip()
         self.requests_url = f"https://beyond-hd.me/api/requests/{api_key}"
         self.banned_groups = ['Sicario', 'TOMMY', 'x0r', 'nikt0', 'FGT', 'd3g', 'MeGusta', 'YIFY', 'tigole', 'TEKNO3D', 'C4K', 'RARBG', '4K4U', 'EASports', 'ReaLHD', 'Telly', 'AOC', 'WKS', 'SasukeducK', 'CRUCiBLE', 'iFT']
-        # BHD screenshots go on imgbb or imgbox only, whatever the other trackers use.
-        self.approved_image_hosts = ['imgbb', 'imgbox']
+        # BHD screenshots go on passtheima.ge first, then imgbb or imgbox, whatever the other trackers use.
+        self.approved_image_hosts = ['passtheimage', 'imgbb', 'imgbox']
         pass
 
     async def check_image_hosts(self, meta: dict[str, Any]) -> None:
         url_host_mapping = {
+            "img.passtheima.ge": "passtheimage",
+            "passtheima.ge": "passtheimage",
             "ibb.co": "imgbb",
             "imgbox.com": "imgbox",
         }
+
+        # passtheima.ge comes first whenever its API key is set, even if the screenshots
+        # are already on imgbb or imgbox; those two are only the fallback.
+        if str(self.config['DEFAULT'].get('passtheima_ge_api', '')).strip():
+            await self.rehost_images_manager.check_hosts(
+                meta,
+                self.tracker,
+                url_host_mapping=url_host_mapping,
+                img_host_index=1,
+                approved_image_hosts=['passtheimage'],
+            )
+            if meta.get(f'{self.tracker}_images_key'):
+                return None
 
         await self.rehost_images_manager.check_hosts(
             meta,
             self.tracker,
             url_host_mapping=url_host_mapping,
             img_host_index=1,
-            approved_image_hosts=self.approved_image_hosts,
+            approved_image_hosts=['imgbb', 'imgbox'],
         )
         return None
 
@@ -239,6 +254,10 @@ class BHD:
         return type_id
 
     async def edit_desc(self, meta: dict[str, Any]) -> None:
+        # Screenshots taken on an earlier run skip the up-front host check, so make sure
+        # BHD has its own copies before writing the description.
+        if not meta.get(f'{self.tracker}_images_key') and meta.get('image_list'):
+            await self.check_image_hosts(meta)
         desc_path = f"{meta['base_dir']}/tmp/{meta['uuid']}/[{self.tracker}]DESCRIPTION.txt"
         base_path = f"{meta['base_dir']}/tmp/{meta['uuid']}/DESCRIPTION.txt"
         async with aiofiles.open(base_path, encoding='utf-8') as f:
